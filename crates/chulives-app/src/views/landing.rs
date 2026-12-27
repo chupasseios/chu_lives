@@ -281,7 +281,7 @@ fn render_form_column(
         ui.add_sized(
             [ui.available_width(), 32.0],
             egui::TextEdit::singleline(&mut app.settings.server_url)
-                .hint_text("https://tela.mriqbox.com.br ou http://127.0.0.1:8787"),
+                .hint_text("https://live.chupasseios.com ou http://127.0.0.1:8787"),
         );
 
         ui.add_space(14.0);

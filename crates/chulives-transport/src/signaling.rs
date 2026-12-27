@@ -331,9 +331,9 @@ mod tests {
 
     #[test]
     fn derives_ws_and_origin_correctly() {
-        let (ws, origin) = derive_ws_and_origin("https://tela.mriqbox.com.br").unwrap();
-        assert_eq!(ws, "wss://tela.mriqbox.com.br/ws");
-        assert_eq!(origin, "https://tela.mriqbox.com.br");
+        let (ws, origin) = derive_ws_and_origin("https://live.chupasseios.com").unwrap();
+        assert_eq!(ws, "wss://live.chupasseios.com/ws");
+        assert_eq!(origin, "https://live.chupasseios.com");
 
         let (ws2, origin2) = derive_ws_and_origin("http://127.0.0.1:8787").unwrap();
         assert_eq!(ws2, "ws://127.0.0.1:8787/ws");

@@ -12,8 +12,8 @@ pub const APP_NAME: &str = "CHULIVES";
 pub const BRAND_ACCENT_HEX: &str = "#FF5100";
 pub const BRAND_ACCENT_RGB: (u8, u8, u8) = (0xFF, 0x51, 0x00);
 
-/// Default reference server URL (configurable in Settings).
-pub const DEFAULT_SERVER_URL: &str = "https://tela.mriqbox.com.br";
+/// Default CHULIVES signaling server URL (configurable in Settings).
+pub const DEFAULT_SERVER_URL: &str = "https://live.chupasseios.com";
 
 /// Application version synchronized with workspace Cargo.toml.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

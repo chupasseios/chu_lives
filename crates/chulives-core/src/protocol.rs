@@ -675,11 +675,11 @@ mod tests {
     fn room_code_and_slug_formatting() {
         assert_eq!(format_room_code("kj7p2m4q"), "KJ7P-2M4Q");
         assert_eq!(
-            format_room_code("https://tela.mriqbox.com.br/sala/KJ7P-2M4Q"),
+            format_room_code("https://live.chupasseios.com/sala/KJ7P-2M4Q"),
             "KJ7P-2M4Q"
         );
         assert_eq!(
-            format_room_code("https://tela.mriqbox.com.br/sala/daily-dos-devs"),
+            format_room_code("https://live.chupasseios.com/sala/daily-dos-devs"),
             "daily-dos-devs"
         );
         assert!(is_complete_room_code("KJ7P-2M4Q"));
