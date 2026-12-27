@@ -1,0 +1,27 @@
+# Build & packaging outputs
+/target
+dist/
+installer/*.exe
+installer/*.zip
+installer/latest.json
+**/*.rs.bk
+*.pdb
+*.tmp
+*.part
+
+# Logs, environment & local secrets
+*.log
+.env
+.env.local
+*.key
+*.pfx
+secrets*.json
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

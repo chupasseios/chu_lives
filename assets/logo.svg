@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Provisional CHULIVES logo: same silhouette as reference screen-share icon, recolored to #FF5100 for easy future replacement -->
+  <rect width="512" height="512" rx="112" fill="#0B0E12" />
+  <rect x="74" y="102" width="364" height="236" rx="40" fill="none" stroke="#FF5100" stroke-width="36" />
+  <polygon points="222,166 222,274 316,220" fill="#FF5100" />
+  <rect x="234" y="338" width="44" height="44" fill="#FF5100" />
+  <rect x="164" y="372" width="184" height="36" rx="18" fill="#FF5100" />
+</svg>

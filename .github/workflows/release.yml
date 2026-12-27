@@ -1,0 +1,179 @@
+name: Release CHULIVES
+
+# Updates ONLY become visible to installed clients AFTER all checks, release builds,
+# NSIS packaging, Ed25519 manifest signing, and atomic GitHub Release publishing succeed.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version_override:
+        description: "Optional explicit SemVer (e.g. 0.2.0). Leave empty for automated version."
+        required: false
+        default: ""
+
+concurrency:
+  group: release-chulives
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify (fmt, clippy, test)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --locked
+
+  build-and-release:
+    name: Build, Package, Sign & Publish GitHub Release
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compute unique SemVer version
+        id: ver
+        shell: pwsh
+        run: |
+          $override = "${{ github.event.inputs.version_override }}".Trim()
+          if ($override) {
+            $version = $override.TrimStart('v')
+          } else {
+            # Base MAJOR.MINOR from Cargo.toml + unique monotonic patch from run_number
+            $toml = Get-Content Cargo.toml -Raw
+            if ($toml -match 'version\s*=\s*"(\d+)\.(\d+)\.\d+"') {
+              $major = $Matches[1]
+              $minor = $Matches[2]
+            } else {
+              $major = "0"; $minor = "1"
+            }
+            $patch = "${{ github.run_number }}"
+            $version = "$major.$minor.$patch"
+          }
+          Write-Output "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Output "tag=v$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: $version (tag v$version)"
+
+          # Stamp workspace version so binary and updater metadata match identically
+          $content = Get-Content Cargo.toml -Raw
+          $updated = [regex]::Replace($content, '(?m)^version\s*=\s*"[^"]+"', "version = `"$version`"", 1)
+          Set-Content -Path Cargo.toml -Value $updated -NoNewline
+
+      - name: Build release binaries
+        shell: pwsh
+        env:
+          CHULIVES_GITHUB_REPO: ${{ github.repository }}
+          CHULIVES_UPDATER_PUBLIC_KEY: ${{ vars.CHULIVES_UPDATER_PUBLIC_KEY }}
+        run: |
+          cargo build --release --bin chulives --bin chulives-signer
+
+      - name: Optional Windows Authenticode sign (chulives.exe)
+        if: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          CERT_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $pfx = "$env:RUNNER_TEMP\chulives-codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1 -ExpandProperty FullName
+          & $signtool sign /f $pfx /p $env:CERT_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target\release\chulives.exe
+          Remove-Item -Force $pfx
+
+      - name: Package NSIS installer and portable ZIP
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          $setupName = "CHULIVES-Setup-$ver-x64.exe"
+          makensis /DAPP_VERSION="$ver" /DBIN_PATH="..\target\release\chulives.exe" /DICON_PATH="..\assets\icon.ico" /DOUT_FILE="..\dist\$setupName" installer\chulives.nsi
+
+          $zipName = "CHULIVES-Portable-$ver-x64.zip"
+          Compress-Archive -Path target\release\chulives.exe, assets\icon.ico, README.md -DestinationPath "dist\$zipName" -Force
+
+      - name: Optional Windows Authenticode sign (installer)
+        if: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          CERT_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $pfx = "$env:RUNNER_TEMP\chulives-codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1 -ExpandProperty FullName
+          & $signtool sign /f $pfx /p $env:CERT_PASS /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\CHULIVES-Setup-$ver-x64.exe"
+          Remove-Item -Force $pfx
+
+      - name: Generate SHA256SUMS and Ed25519-signed latest.json
+        shell: pwsh
+        env:
+          CHULIVES_UPDATER_PRIVATE_KEY: ${{ secrets.CHULIVES_UPDATER_PRIVATE_KEY }}
+          CHULIVES_UPDATER_PUBLIC_KEY: ${{ vars.CHULIVES_UPDATER_PUBLIC_KEY }}
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $setup = "dist\CHULIVES-Setup-$ver-x64.exe"
+          $zip = "dist\CHULIVES-Portable-$ver-x64.zip"
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/CHULIVES-Setup-$ver-x64.exe"
+
+          # Generate SHA256SUMS.txt
+          $lines = @()
+          foreach ($f in @($setup, $zip)) {
+            $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+            $lines += "$h  $(Split-Path $f -Leaf)"
+          }
+          Set-Content -Path dist\SHA256SUMS.txt -Value ($lines -join "`n")
+
+          if (-not $env:CHULIVES_UPDATER_PRIVATE_KEY) {
+            Write-Error "CHULIVES_UPDATER_PRIVATE_KEY secret is required to sign latest.json. Generate keys with 'cargo run --bin chulives-signer -- keygen'."
+            exit 1
+          }
+
+          .\target\release\chulives-signer.exe sign `
+            --version "$ver" `
+            --installer "$setup" `
+            --url "$url" `
+            --notes "CHULIVES $tag (commit ${{ github.sha }})" `
+            --out "dist\latest.json"
+
+          if ($env:CHULIVES_UPDATER_PUBLIC_KEY) {
+            .\target\release\chulives-signer.exe verify --manifest dist\latest.json --pubkey "$env:CHULIVES_UPDATER_PUBLIC_KEY"
+          }
+
+      - name: Publish GitHub Release atomically (draft -> upload -> publish)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $ver = "${{ steps.ver.outputs.version }}"
+          # Create as draft first so clients polling /releases/latest NEVER see partial uploads
+          gh release create "$tag" `
+            dist\CHULIVES-Setup-$ver-x64.exe `
+            dist\CHULIVES-Portable-$ver-x64.zip `
+            dist\SHA256SUMS.txt `
+            dist\latest.json `
+            --draft `
+            --title "CHULIVES $tag" `
+            --notes "Release automatizado a partir do commit `${{ github.sha }}`."
+
+          # Atomically publish once all assets and signed latest.json are uploaded
+          gh release edit "$tag" --draft=false

@@ -1,0 +1,121 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/chulives-core",
+    "crates/chulives-capture",
+    "crates/chulives-audio",
+    "crates/chulives-encode",
+    "crates/chulives-transport",
+    "crates/chulives-updater",
+    "crates/chulives-signer",
+    "crates/chulives-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["CHULIVES Contributors"]
+
+[workspace.dependencies]
+# Internal crates
+chulives-core = { path = "crates/chulives-core" }
+chulives-capture = { path = "crates/chulives-capture" }
+chulives-audio = { path = "crates/chulives-audio" }
+chulives-encode = { path = "crates/chulives-encode" }
+chulives-transport = { path = "crates/chulives-transport" }
+chulives-updater = { path = "crates/chulives-updater" }
+
+# Async & networking
+tokio = { version = "1.44", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs", "io-util"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls-native-roots", "cookies"] }
+webrtc = "0.17.5"
+url = "2.5"
+
+# Serialization & data
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64 = "0.22"
+bytes = "1.10"
+uuid = { version = "1.16", features = ["v4"] }
+semver = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+directories = "6.0"
+
+# Concurrency & audio/video primitives
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+ringbuf = "0.4"
+mousiki = "0.2.1"
+openh264 = "0.9.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+# Security & crypto
+ed25519-dalek = { version = "2.2", features = ["rand_core"] }
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+
+# Logging & errors
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+tracing-appender = "0.2"
+thiserror = "2.0"
+anyhow = "1.0"
+
+# UI
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "persistence"] }
+egui = "0.31"
+
+# Windows APIs
+windows = { version = "0.58", features = [
+    "implement",
+    "Foundation",
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+    "System",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_MediaFoundation",
+    "Win32_Media_Multimedia",
+    "Win32_Security_Cryptography",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Performance",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.58"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
