@@ -504,6 +504,7 @@ dependencies = [
 name = "chulives-app"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "chulives-audio",
  "chulives-capture",
  "chulives-core",

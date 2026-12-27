@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod icons;
 mod theme;
+mod ui_kit;
 mod views;
 
 use chulives_capture::enable_per_monitor_dpi_awareness;
@@ -32,8 +34,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(format!("{APP_NAME} · Transmissão ao Vivo"))
-            .with_inner_size([1240.0, 780.0])
-            .with_min_inner_size([860.0, 560.0])
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([900.0, 580.0])
             .with_icon(icon),
         ..Default::default()
     };

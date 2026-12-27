@@ -9,6 +9,7 @@ name = "chulives"
 path = "src/main.rs"
 
 [dependencies]
+chrono.workspace = true
 chulives-audio.workspace = true
 chulives-capture.workspace = true
 chulives-core.workspace = true

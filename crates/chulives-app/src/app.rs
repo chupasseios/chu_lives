@@ -24,7 +24,9 @@ use chulives_transport::{
 use chulives_updater::{UpdateState, UpdaterHandle};
 use egui::{ColorImage, TextureHandle, TextureOptions};
 
-use crate::theme::{apply_theme, load_embedded_logo_rgba, Palette};
+use crate::icons::Icon;
+use crate::theme::{apply_theme, load_embedded_logo_rgba, text_semibold, Palette};
+use crate::ui_kit::{mri_button, ButtonVariant};
 use crate::views;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,19 @@ pub enum ActiveModal {
 pub enum StageViewMode {
     Mosaic,
     Spotlight,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LandingTab {
+    Quick,
+    Studio,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsTab {
+    General,
+    Video,
+    Updates,
 }
 
 pub struct ChulivesApp {
@@ -70,13 +85,31 @@ pub struct ChulivesApp {
     pub local_preview_time: Option<Instant>,
     pub remote_textures: HashMap<String, (TextureHandle, Instant)>,
 
+    pub landing_tab: LandingTab,
+    pub settings_tab: SettingsTab,
     pub room_code_input: String,
     pub name_missing_warn: bool,
+    pub device_forgotten_at: Option<Instant>,
+
+    // Room & Discord sidebar / chat / dock transient state
     pub chat_draft: String,
+    pub chat_seen_count: usize,
     pub new_channel_draft: String,
+    pub creating_channel: bool,
+    pub bans_expanded: bool,
+    pub editing_nickname: bool,
+    pub draft_nickname: String,
+    pub copied_code_at: Option<Instant>,
+    pub copied_link_at: Option<Instant>,
+    pub dock_quick_settings_open: bool,
+    pub hide_local_preview: bool,
+    pub focused_tile_id: Option<String>,
+
+    // Pin modal
     pub pin_modal_code: String,
     pub pin_modal_input: String,
     pub pin_modal_remember: bool,
+    pub pin_show_password: bool,
     pub pin_modal_error: Option<String>,
 
     pub active_modal: ActiveModal,
@@ -151,19 +184,33 @@ impl ChulivesApp {
             local_preview_tex: None,
             local_preview_time: None,
             remote_textures: HashMap::new(),
+            landing_tab: LandingTab::Quick,
+            settings_tab: SettingsTab::General,
             room_code_input,
             name_missing_warn: false,
+            device_forgotten_at: None,
             chat_draft: String::new(),
+            chat_seen_count: 0,
             new_channel_draft: String::new(),
+            creating_channel: false,
+            bans_expanded: false,
+            editing_nickname: false,
+            draft_nickname: String::new(),
+            copied_code_at: None,
+            copied_link_at: None,
+            dock_quick_settings_open: false,
+            hide_local_preview: false,
+            focused_tile_id: None,
             pin_modal_code: String::new(),
             pin_modal_input: String::new(),
             pin_modal_remember: true,
+            pin_show_password: false,
             pin_modal_error: None,
             active_modal: ActiveModal::None,
             stage_mode: StageViewMode::Mosaic,
             banner_notice: None,
             banner_error: None,
-            studio_mode: false,
+            studio_mode: std::env::args().any(|a| a == "--studio"),
         }
     }
 
@@ -193,6 +240,7 @@ impl ChulivesApp {
         self.name_missing_warn = false;
         self.banner_error = None;
         self.studio_mode = false;
+        self.hide_local_preview = false;
         self.save_settings();
         self.session.send(SessionCommand::CreateRoom {
             server_url: self.settings.server_url.clone(),
@@ -213,6 +261,7 @@ impl ChulivesApp {
         self.name_missing_warn = false;
         self.banner_error = None;
         self.studio_mode = false;
+        self.hide_local_preview = false;
         self.settings.last_room_code = code.clone();
         self.save_settings();
 
@@ -248,11 +297,32 @@ impl ChulivesApp {
     fn process_events_and_textures(&mut self, ctx: &egui::Context, snap: &SessionSnapshot) {
         self.updater.set_live(snap.is_broadcasting);
 
+        if self.settings.chat_open || snap.messages.len() < self.chat_seen_count {
+            self.chat_seen_count = snap.messages.len();
+        }
+
+        if let Some(at) = self.copied_code_at {
+            if at.elapsed() >= Duration::from_secs(2) {
+                self.copied_code_at = None;
+            }
+        }
+        if let Some(at) = self.copied_link_at {
+            if at.elapsed() >= Duration::from_secs(2) {
+                self.copied_link_at = None;
+            }
+        }
+        if let Some(at) = self.device_forgotten_at {
+            if at.elapsed() >= Duration::from_secs(2) {
+                self.device_forgotten_at = None;
+            }
+        }
+
         for ev in self.session.drain_events() {
             match ev {
                 SessionEvent::PinRequired { room_code, invalid } => {
                     self.pin_modal_code = room_code.clone();
                     self.pin_modal_input.clear();
+                    self.pin_show_password = false;
                     if invalid {
                         if let Some(ref mut sec) = self.secrets {
                             let _ = sec.remove_room_pin(&room_code);
@@ -298,6 +368,7 @@ impl ChulivesApp {
         } else {
             self.local_preview_tex = None;
             self.local_preview_time = None;
+            self.hide_local_preview = false;
         }
 
         // Upload latest decoded remote frames.
@@ -333,9 +404,12 @@ impl eframe::App for ChulivesApp {
         let upd_state = self.updater.state();
         self.process_events_and_textures(ctx, &snap);
 
-        // Adaptive repaint cadence: low CPU at idle (250ms), responsive 30 Hz during live preview/VU meters.
+        // Adaptive repaint cadence: low CPU at idle, responsive 30 Hz during live preview/VU meters.
         if snap.is_broadcasting
             || !self.remote_textures.is_empty()
+            || self.copied_code_at.is_some()
+            || self.copied_link_at.is_some()
+            || self.device_forgotten_at.is_some()
             || matches!(
                 upd_state,
                 UpdateState::Downloading { .. } | UpdateState::Checking
@@ -354,10 +428,27 @@ impl eframe::App for ChulivesApp {
             ctx.request_repaint_after(Duration::from_millis(350));
         }
 
-        // Global keyboard shortcuts (Escape closes modals).
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.active_modal != ActiveModal::None
+        // Global keyboard shortcuts matching screen-share (`Esc`, `M`).
+        let typing = ctx.wants_keyboard_input();
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if self.active_modal != ActiveModal::None {
+                self.active_modal = ActiveModal::None;
+            } else if self.dock_quick_settings_open {
+                self.dock_quick_settings_open = false;
+            } else if self.stage_mode == StageViewMode::Spotlight {
+                self.stage_mode = StageViewMode::Mosaic;
+                self.focused_tile_id = None;
+            }
+        }
+        if !typing
+            && self.active_modal == ActiveModal::None
+            && (snap.room.is_some() || self.studio_mode)
+            && ctx.input(|i| i.key_pressed(egui::Key::M))
         {
-            self.active_modal = ActiveModal::None;
+            self.stage_mode = match self.stage_mode {
+                StageViewMode::Mosaic => StageViewMode::Spotlight,
+                StageViewMode::Spotlight => StageViewMode::Mosaic,
+            };
         }
 
         // Render main screen: Room/Studio view or Landing view.
@@ -384,28 +475,38 @@ impl eframe::App for ChulivesApp {
             }
         }
 
-        // Non-intrusive bottom-right update toast when an update was found (never interrupts a live).
+        // Non-intrusive bottom-right update toast when a new signed GitHub Release is available.
         if let UpdateState::Available { ref manifest } = upd_state {
             if self.active_modal != ActiveModal::Settings {
                 egui::Area::new(egui::Id::new("update-available-banner"))
+                    .order(egui::Order::Foreground)
                     .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -16.0))
                     .show(ctx, |ui| {
                         egui::Frame::new()
-                            .fill(Palette::ELEVATED)
-                            .stroke(egui::Stroke::new(1.0_f32, Palette::PRIMARY))
+                            .fill(Palette::CARD)
+                            .stroke(egui::Stroke::new(1.0_f32, Palette::PRIMARY_BORDER_50))
                             .corner_radius(egui::CornerRadius::same(12))
-                            .inner_margin(egui::Margin::same(12))
+                            .inner_margin(egui::Margin::symmetric(14, 10))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "Nova versão v{} disponível",
-                                            manifest.version
-                                        ))
-                                        .color(Palette::FG)
-                                        .strong(),
-                                    );
-                                    if ui.button("Detalhes").clicked() {
+                                    ui.spacing_mut().item_spacing.x = 10.0;
+                                    ui.label(text_semibold(
+                                        format!("Atualização v{} disponível", manifest.version),
+                                        12.5,
+                                        Palette::FG,
+                                    ));
+                                    if mri_button(
+                                        ui,
+                                        ButtonVariant::Primary,
+                                        Some(Icon::Download),
+                                        "Ver detalhes",
+                                        None,
+                                        28.0,
+                                        false,
+                                    )
+                                    .clicked()
+                                    {
+                                        self.settings_tab = SettingsTab::Updates;
                                         self.active_modal = ActiveModal::Settings;
                                     }
                                 });
@@ -420,7 +521,6 @@ impl eframe::App for ChulivesApp {
         self.save_settings();
         self.session.send(SessionCommand::Shutdown);
         self.updater.shutdown();
-        // Give orchestrator a short beat to send `Leave` and flush capture/WASAPI handles cleanly.
         std::thread::sleep(Duration::from_millis(120));
     }
 }
