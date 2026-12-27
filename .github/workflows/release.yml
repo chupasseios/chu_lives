@@ -82,12 +82,15 @@ jobs:
           cargo build --release --bin chulives --bin chulives-signer
 
       - name: Optional Windows Authenticode sign (chulives.exe)
-        if: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
         shell: pwsh
         env:
           CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           CERT_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
+          if (-not $env:CERT_B64) {
+            Write-Host "Skipping Windows Authenticode signing for chulives.exe (WINDOWS_CERT_BASE64 not configured)."
+            exit 0
+          }
           $pfx = "$env:RUNNER_TEMP\chulives-codesign.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
@@ -101,19 +104,32 @@ jobs:
           $ver = "${{ steps.ver.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not $makensis) {
+            choco install nsis -y
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+
           $setupName = "CHULIVES-Setup-$ver-x64.exe"
-          makensis /DAPP_VERSION="$ver" /DBIN_PATH="..\target\release\chulives.exe" /DICON_PATH="..\assets\icon.ico" /DOUT_FILE="..\dist\$setupName" installer\chulives.nsi
+          & $makensis "/DAPP_VERSION=$ver" "/DBIN_PATH=..\target\release\chulives.exe" "/DICON_PATH=..\assets\icon.ico" "/DOUT_FILE=..\dist\$setupName" installer\chulives.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $zipName = "CHULIVES-Portable-$ver-x64.zip"
           Compress-Archive -Path target\release\chulives.exe, assets\icon.ico, README.md -DestinationPath "dist\$zipName" -Force
 
       - name: Optional Windows Authenticode sign (installer)
-        if: ${{ secrets.WINDOWS_CERT_BASE64 != '' }}
         shell: pwsh
         env:
           CERT_B64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           CERT_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
+          if (-not $env:CERT_B64) {
+            Write-Host "Skipping Windows Authenticode signing for installer (WINDOWS_CERT_BASE64 not configured)."
+            exit 0
+          }
           $ver = "${{ steps.ver.outputs.version }}"
           $pfx = "$env:RUNNER_TEMP\chulives-codesign.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
@@ -143,7 +159,7 @@ jobs:
           Set-Content -Path dist\SHA256SUMS.txt -Value ($lines -join "`n")
 
           if (-not $env:CHULIVES_UPDATER_PRIVATE_KEY) {
-            Write-Error "CHULIVES_UPDATER_PRIVATE_KEY secret is required to sign latest.json. Generate keys with 'cargo run --bin chulives-signer -- keygen'."
+            Write-Error "CHULIVES_UPDATER_PRIVATE_KEY secret is required to sign latest.json. Generate keys with 'cargo run --bin chulives-signer -- keygen' and save private key in GitHub Secrets + public key in GitHub Variables."
             exit 1
           }
 
@@ -153,9 +169,11 @@ jobs:
             --url "$url" `
             --notes "CHULIVES $tag (commit ${{ github.sha }})" `
             --out "dist\latest.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           if ($env:CHULIVES_UPDATER_PUBLIC_KEY) {
             .\target\release\chulives-signer.exe verify --manifest dist\latest.json --pubkey "$env:CHULIVES_UPDATER_PUBLIC_KEY"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       - name: Publish GitHub Release atomically (draft -> upload -> publish)
@@ -171,9 +189,12 @@ jobs:
             dist\CHULIVES-Portable-$ver-x64.zip `
             dist\SHA256SUMS.txt `
             dist\latest.json `
+            --target "${{ github.sha }}" `
             --draft `
             --title "CHULIVES $tag" `
             --notes "Release automatizado a partir do commit `${{ github.sha }}`."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # Atomically publish once all assets and signed latest.json are uploaded
           gh release edit "$tag" --draft=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
