@@ -77,8 +77,11 @@ jobs:
         shell: pwsh
         env:
           CHULIVES_GITHUB_REPO: ${{ github.repository }}
-          CHULIVES_UPDATER_PUBLIC_KEY: ${{ vars.CHULIVES_UPDATER_PUBLIC_KEY }}
+          CHULIVES_UPDATER_PUBLIC_KEY: ${{ vars.CHULIVES_UPDATER_PUBLIC_KEY || secrets.CHULIVES_UPDATER_PUBLIC_KEY }}
         run: |
+          if (-not $env:CHULIVES_UPDATER_PUBLIC_KEY) {
+            Write-Warning "CHULIVES_UPDATER_PUBLIC_KEY is empty. Set it in GitHub Variables (or Secrets) so the compiled app can verify future auto-updates."
+          }
           cargo build --release --bin chulives --bin chulives-signer
 
       - name: Optional Windows Authenticode sign (chulives.exe)
@@ -142,7 +145,7 @@ jobs:
         shell: pwsh
         env:
           CHULIVES_UPDATER_PRIVATE_KEY: ${{ secrets.CHULIVES_UPDATER_PRIVATE_KEY }}
-          CHULIVES_UPDATER_PUBLIC_KEY: ${{ vars.CHULIVES_UPDATER_PUBLIC_KEY }}
+          CHULIVES_UPDATER_PUBLIC_KEY: ${{ vars.CHULIVES_UPDATER_PUBLIC_KEY || secrets.CHULIVES_UPDATER_PUBLIC_KEY }}
         run: |
           $ver = "${{ steps.ver.outputs.version }}"
           $tag = "${{ steps.ver.outputs.tag }}"
@@ -183,16 +186,18 @@ jobs:
         run: |
           $tag = "${{ steps.ver.outputs.tag }}"
           $ver = "${{ steps.ver.outputs.version }}"
+          $sha = "${{ github.sha }}"
+          $shortSha = $sha.Substring(0, [Math]::Min(7, $sha.Length))
           # Create as draft first so clients polling /releases/latest NEVER see partial uploads
           gh release create "$tag" `
             dist\CHULIVES-Setup-$ver-x64.exe `
             dist\CHULIVES-Portable-$ver-x64.zip `
             dist\SHA256SUMS.txt `
             dist\latest.json `
-            --target "${{ github.sha }}" `
+            --target "$sha" `
             --draft `
             --title "CHULIVES $tag" `
-            --notes "Release automatizado a partir do commit `${{ github.sha }}`."
+            --notes "Release automatizado do CHULIVES $tag (commit $shortSha)."
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           # Atomically publish once all assets and signed latest.json are uploaded

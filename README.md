@@ -10,9 +10,9 @@ Aplicativo desktop em **Rust** para transmissão de tela e janelas ao vivo — l
   - **Modo A — Somente um aplicativo**: captura isolada do aplicativo (com resolução de árvore de processos e processos irmãos/filhos para Electron, Discord, navegadores e jogos com launcher).
   - **Modo B — Sistema com exclusões**: remove aplicativos selecionados (ex.: Discord, Spotify, Chrome) **apenas da live**, mantendo-os 100% audíveis localmente no Windows — sem jamais silenciar o aplicativo no mixer do Windows. Usa `PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE` nativo para 1 app e mixagem dinâmica de árvores incluídas para 2+ apps.
   - **Modo C — Microfone e Mixagem em Tempo Real**: seleção independente de microfone e dispositivo de saída, volume/mute por fonte, VU meters lock-free, reamostragem 48 kHz estéreo, limiter anti-clipping, recuperação automática de desconexão (`IMMNotificationClient`) e codificação Opus (`mousiki`).
-- **Compatibilidade total com `screen-share`**: salas temporárias (`XXXX-XXXX`), salas fixas (`slug`) com PIN armazenado via Windows DPAPI, sub-salas, bate-papo, moderação (trancar, promover, expulsar, desbanir), assistir sob demanda (`watch`), miniaturas JPEG, modo Mesh P2P e modo Cloudflare Realtime SFU.
+- **Compatibilidade total com `screen-share`**: servidor padrão `https://live.chupasseios.com`, salas temporárias (`XXXX-XXXX`), salas fixas (`slug`) com PIN armazenado via Windows DPAPI, sub-salas, bate-papo, moderação (trancar, promover, expulsar, desbanir), assistir sob demanda (`watch`), miniaturas JPEG, modo Mesh P2P e modo Cloudflare Realtime SFU.
 - **Identidade visual CHULIVES**: tema escuro de alto contraste com acento laranja `#FF5100` e logo provisória facilmente substituível em `assets/icon-256.png` / `assets/logo.svg`.
-- **Atualizações automáticas via GitHub Releases**: verificação criptográfica **Ed25519** do manifesto `latest.json` + validação **SHA-256** do instalador, progresso de download, adiamento automático durante transmissões ativas e preservação das configurações em `%APPDATA%\CHULIVES`.
+- **Atualizações automáticas via GitHub Releases**: verificação criptográfica **Ed25519** do manifesto `latest.json` + validação **SHA-256** do instalador, progresso de download, adiamento automático durante transmissões ativas e preservação das configurações em `%APPDATA%\chulives\CHULIVES`.
 
 ## Requisitos
 
